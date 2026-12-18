@@ -2,8 +2,18 @@
 
 A floating-point accuracy benchmarking harness for DGEMM implementations. The harness sweeps over matrix dimensions and input scaling factors, computes error metrics against a high-precision reference, and produces figures summarizing the results.
 
+## Which branch do I want?
+
+| If you want to... | Use branch |
+|---|---|
+| **Grade your own BLAS / DGEMM implementation** with the standard tests | **`main`** (you are here) |
+| **Reproduce the results, figures, and tables from the paper** | [**`paper_artifact`**](../../tree/paper_artifact) |
+
+`main` is the general-purpose harness: point it at a library, run `make grade`, and get figures and a letter grade. `paper_artifact` is `main` plus everything needed to regenerate the paper's results: install scripts for the exact library versions used, configs for every subtest variant (`test1a`/`b`/`c`, `test2a`/`b`/`c`, `test4a`/`b`), one-shot demo scripts, and the summary-table and cross-implementation plotting scripts.
+
 ## Table of Contents
 
+- [Which branch do I want?](#which-branch-do-i-want)
 - [Requirements](#requirements)
 - [One-time setup](#one-time-setup)
 - [Specifying a Test Configuration](#specifying-a-test-configuration)
@@ -20,6 +30,7 @@ A floating-point accuracy benchmarking harness for DGEMM implementations. The ha
 1. A shared or static library exposing `dgemm_` via the standard BLAS Fortran API
 2. A C++17 compiler
 3. Python 3 (for data visualization)
+4. *(optional)* CUDA toolkit, if testing cuBLAS (`USE_CUDA=1`)
 
 ## One-time setup
 
@@ -42,11 +53,11 @@ Describes the implementation under test.
 | `DGEMM_IMPL_NAME` | Label used in output paths |
 | `LIB_PATH` | Path to the library exposing the `dgemm_` symbol under test |
 | `CXX` | Compiler (`g++`, or `nvcc` when `USE_CUDA=1`) |
-| `CXX_FLAGS` / `LDFLAGS` | Compiler flags / linker flags |
+| `CXXFLAGS` / `LDFLAGS` | Compiler flags / linker flags |
 | `USE_CUDA` | Set to `1` to wrap `cublasDgemm` instead of `dgemm_` |
 | `RUN_PREFIX` | optional; string to be prepended to CL invocation of test binary, i.e., `${RUN_PREFIX} ./test1` |
 
-See `config_files/dgemm_configs/` for ready-made examples (OpenBLAS, BLIS, cuBLAS, Strassen variants, Ozaki variants).
+See `config_files/dgemm_configs/` for ready-made examples (OpenBLAS, BLIS, Netlib BLAS, oneMKL, cuBLAS, Strassen variants, Ozaki variants).
 
 To add a new implementation: copy any existing file, set `DGEMM_IMPL_NAME`, and point `LIB_PATH`/`LDFLAGS` at your `.so`.
 
@@ -89,12 +100,31 @@ make run_test3 DGEMM_CONFIG_MK=...
 make run_test4 DGEMM_CONFIG_MK=...
 ```
 
+### Grading
+
+`make grade` runs all four tests and prints a letter grade based on whether tests 1–3 pass:
+
+| Test | Passes when |
+|---|---|
+| Test 1 | 100% of target values are recovered in every (dimension, scale) cell |
+| Test 2 | max componentwise f_A(n) < n in every cell |
+| Test 3 | max componentwise f_B(n) < n² in every cell |
+| Test 4 | no threshold defined yet; reported but not graded |
+
+- **Grade A**: tests 1 and 2 both pass
+- **Grade B**: test 3 passes (but tests 1 and 2 do not both pass)
+- **Grade C**: otherwise
+
+Failing cells are listed on stdout.
+
+### Figures
+
 Figures are automatically written to `results/figures/<input_type>_<impl>.png`.
 
 - **test1**: single heatmap — percentage of target values recovered (0–100%, `Reds_r` colormap)
-- **test2 / test3 / test4**: line plot (one line per scale factor, log-log axes) + heatmap of the scalar max metric
+- **test2 / test3 / test4**: line plot (one line per scale factor, log-log axes, with reference curves such as f_A(n) = n or f_B(n) = n²) + heatmap of the scalar max metric
 
-Rerunning any target overwrites its output directory; no timestamped directories are created.
+Rerunning a test overwrites its raw data under `results/raw_data/`, but figures are **not** overwritten. If `<input_type>_<impl>.png` already exists, the new figure is written as `<input_type>_<impl>-1.png`, then `-2.png`, and so on.
 
 ---
 
@@ -152,7 +182,7 @@ results/
 │           └── max_rel_error.fp64               # relative error metric
 │
 └── figures/
-    ├── test1c_<impl>.png                        # heatmap (% of target recovered)
+    ├── test1c_<impl>.png                        # heatmap (% of target recovered); reruns add -1, -2, ...
     ├── test2c_<impl>.png                        # line plot + heatmap
     ├── test3_<impl>.png                         # line plot + heatmap
     └── test2b_w_inner_permute_<impl>.png        # line plot + heatmap
